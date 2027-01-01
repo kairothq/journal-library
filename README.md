@@ -18,6 +18,10 @@ Your handwritten journal as a 3D bookshelf. Film yourself flipping through a not
 - [Homebrew](https://brew.sh), then: `brew install ffmpeg`
 - Xcode command line tools: `xcode-select --install`
 
+## On Windows
+
+Install Python 3 from python.org, then double-click **Start Journal.cmd**. The first run sets up a private `.venv` and installs the packages, then opens **http://localhost:8765/add**. Handwriting is read with Windows' built-in text recognition (through `winocr`), so nothing leaves your PC. The Mac steps below are unchanged.
+
 ## Set it up
 
 ```bash

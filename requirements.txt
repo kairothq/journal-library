@@ -1,2 +1,5 @@
 opencv-python
 numpy
+winocr==0.0.15; sys_platform == "win32"
+Pillow; sys_platform == "win32"
+pillow-heif; sys_platform == "win32"

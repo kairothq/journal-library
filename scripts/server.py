@@ -256,9 +256,13 @@ class H(SimpleHTTPRequestHandler):
         raw = os.path.join(d, f"{int(time.time() * 1000)}_{name}")
         with open(raw, "wb") as f: f.write(body)
         out = os.path.splitext(raw)[0] + ".jpg"
-        r = subprocess.run(["sips", "-s", "format", "jpeg", "-Z", "2000", raw, "--out", out], capture_output=True)
+        if os.name == "nt":
+            try: ingest.convert_photo(raw, out, 2000); r = None
+            except (ValueError, OSError): r = subprocess.CompletedProcess([], 1)
+        else:
+            r = subprocess.run(["sips", "-s", "format", "jpeg", "-Z", "2000", raw, "--out", out], capture_output=True)
         if raw != out: os.remove(raw)
-        if r.returncode or not os.path.exists(out): return self.reply({"error": "That file isn't a photo"}, 400)
+        if (r and r.returncode) or not os.path.exists(out): return self.reply({"error": "That file isn't a photo"}, 400)
         rel = f"attachments/{pid}/{os.path.basename(out)}"
         with LOCK:
             spec = build.load_spec()
