@@ -9,6 +9,7 @@ deploy/.wrangler/
 scripts/ocr
 scripts/bench_bedrock.py
 __pycache__/
+.venv/
 .gstack/
 .DS_Store
 site/

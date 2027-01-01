@@ -27,8 +27,37 @@ R_NUM = re.compile(r"\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})\b")
 DEADLINE = re.compile(r"(by|till|until|before|deadline|due|from)\s*$")
 
 
+def convert_photo(src, dst, limit=4000):
+    """Windows stand-in for `sips`: any photo (incl. HEIC) -> upright JPEG."""
+    from PIL import Image, ImageOps
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+    with Image.open(src) as image:
+        photo = ImageOps.exif_transpose(image).convert("RGB")
+        photo.thumbnail((limit, limit))
+    photo.save(dst, quality=94)
+
+def windows_lines(path):
+    """Windows stand-in for the macOS Vision `OCR` binary: yield the same line dicts."""
+    import asyncio, winocr
+    from PIL import Image
+    with Image.open(path) as image:
+        image.thumbnail((2400, 2400))
+        w, h = image.size
+        result = asyncio.run(winocr.to_coroutine(winocr.recognize_pil(image)))
+    for line in result.lines:
+        boxes = [word.bounding_rect for word in line.words]
+        if not boxes: continue
+        x, y = min(b.x for b in boxes), min(b.y for b in boxes)
+        # Windows gives no confidence score, so use a neutral weight for rotation scoring.
+        yield dict(text=line.text, conf=.6, x=x / w, y=y / h,
+                   w=(max(b.x + b.width for b in boxes) - x) / w,
+                   h=(max(b.y + b.height for b in boxes) - y) / h)
+
 def ocr(paths):
     if not paths: return {}
+    if os.name == "nt":
+        return {os.path.basename(p): list(windows_lines(p)) for p in paths}
     r = subprocess.run([OCR, *paths], capture_output=True, text=True)
     out = {}
     for line in r.stdout.splitlines():
@@ -156,7 +185,8 @@ def run(batch, files, kind, year, spreads, prefix, progress=lambda stage, pct: N
             progress("Reading photos", 10)
             for i, f in enumerate(files):
                 j = f"{tmp}/p_{i:04d}.jpg"
-                subprocess.run(["sips", "-s", "format", "jpeg", f, "--out", j], capture_output=True)
+                if os.name == "nt": convert_photo(f, j)
+                else: subprocess.run(["sips", "-s", "format", "jpeg", f, "--out", j], capture_output=True)
                 im = cv2.imread(j)
                 if im is not None: imgs.append(im); times.append(None)
         if not imgs: raise RuntimeError("Couldn't find any steady pages in this upload.")
@@ -181,7 +211,7 @@ def run(batch, files, kind, year, spreads, prefix, progress=lambda stage, pct: N
             pid = f"{prefix}{k + 1:03d}"; p = f"{out_dir}/{pid}.jpg"
             cv2.imwrite(p, im, [cv2.IMWRITE_JPEG_QUALITY, 88]); paths.append((pid, p, s, side))
 
-        progress(f"Reading {len(paths)} pages with macOS Vision", 70)
+        progress(f"Reading {len(paths)} pages with local OCR", 70)
         res = ocr([p for _, p, _, _ in paths])
         pages, last, errors = [], None, []
         for pid, p, s, side in paths:
